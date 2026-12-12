@@ -1,5 +1,5 @@
 describe("bounded snapshot occurrence highlighting", () => {
-  let editor, manager;
+  let editor, otherEditor, manager;
   beforeEach(async () => {
     jasmine.useRealClock();
     await lumine.packages.activatePackage("language-text");
@@ -10,6 +10,8 @@ describe("bounded snapshot occurrence highlighting", () => {
   });
   afterEach(async () => {
     await lumine.packages.deactivatePackage("highlight-selected");
+    otherEditor?.destroy();
+    otherEditor = null;
     editor?.destroy();
   });
   const select = () =>
@@ -72,6 +74,77 @@ describe("bounded snapshot occurrence highlighting", () => {
     await pending;
     expect(added).not.toHaveBeenCalled();
     expect(manager.getMarkersForEditor(editor)).toEqual([]);
+  });
+
+  it("keeps a visible search pending through an edit in a hidden tab", async () => {
+    otherEditor = await lumine.workspace.open(undefined, {
+      activateItem: false,
+      activatePane: false,
+    });
+    expect(lumine.workspace.getActiveTextEditor()).toBe(editor);
+    editor.setText("word word");
+    select();
+    const buffer = editor.getBuffer();
+    const createSearch = buffer.createSearch.bind(buffer);
+    const { promise, resolve } = Promise.withResolvers();
+    spyOn(buffer, "createSearch").and.callFake((...args) => {
+      const search = createSearch(...args);
+      const matches = search.matches.bind(search);
+      search.matches = async function* () {
+        await promise;
+        yield* matches();
+      };
+      return search;
+    });
+    const pending = manager.searchModel.handleSelection();
+    const signal = manager.searchModel.request.controller.signal;
+    try {
+      otherEditor.setText("unrelated text");
+      expect(signal.aborted).toBeFalse();
+    } finally {
+      resolve();
+      await pending;
+    }
+    expect(manager.getMarkersForEditor(editor).length).toBe(1);
+    expect(manager.getMarkersForEditor(otherEditor)).toEqual([]);
+  });
+
+  it("retires old highlights immediately when the active editor changes", async () => {
+    otherEditor = await lumine.workspace.open(undefined, {
+      activateItem: false,
+      activatePane: false,
+    });
+    editor.setText("word word");
+    select();
+    await manager.searchModel.handleSelection();
+    expect(manager.getMarkersForEditor(editor).length).toBe(1);
+    const cleared = jasmine.createSpy("markers cleared");
+    manager.onDidRemoveAllMarkers(cleared);
+
+    lumine.workspace.paneForItem(otherEditor).activateItem(otherEditor);
+
+    expect(manager.getMarkersForEditor(editor)).toEqual([]);
+    expect(cleared).toHaveBeenCalledTimes(1);
+  });
+
+  it("invalidates a shared buffer once while keeping markers in both visible views", async () => {
+    editor.setText("word word");
+    select();
+    otherEditor = editor.copy();
+    const pane = lumine.workspace.paneForItem(editor);
+    pane.splitRight({ items: [otherEditor], activate: false });
+    expect(otherEditor.getBuffer()).toBe(editor.getBuffer());
+    expect(lumine.workspace.getActiveTextEditor()).toBe(editor);
+    await manager.searchModel.handleSelection();
+    expect(manager.getMarkersForEditor(editor).length).toBe(1);
+    expect(manager.getMarkersForEditor(otherEditor).length).toBe(2);
+    const clear = spyOn(manager, "removeAllMarkers").and.callThrough();
+
+    editor.getBuffer().insert([0, 9], " word");
+
+    expect(clear).toHaveBeenCalledTimes(1);
+    expect(manager.getMarkersForEditor(editor)).toEqual([]);
+    expect(manager.getMarkersForEditor(otherEditor)).toEqual([]);
   });
 
   it("never restores markers from an obsolete revision or after disable", async () => {

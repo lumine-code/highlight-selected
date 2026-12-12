@@ -179,8 +179,13 @@ describe("highlight-selected", () => {
         [0, 5],
       ]);
       await flushDebounce();
-      expect(added).toHaveBeenCalled();
-      expect(removed).toHaveBeenCalled();
+      expect(added).toHaveBeenCalledTimes(1);
+      expect(removed).not.toHaveBeenCalled();
+
+      editor.setCursorBufferPosition([0, 0]);
+      await flushDebounce();
+      expect(removed).toHaveBeenCalledTimes(1);
+      expect(getMarkers()).toEqual([]);
     });
   });
 

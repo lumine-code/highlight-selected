@@ -178,7 +178,7 @@ describe("highlight-selected marker layer", () => {
     service.emitter.emit("did-finish-adding-markers");
 
     assert.equal(layer.update.mock.callCount(), 0);
-    assert.ok(markerLayer.layers.size === 0);
+    assert.equal(markerLayer.layers.size, 0);
   });
 
   it("reads existing highlights when a new layer attaches without a change event", (t) => {

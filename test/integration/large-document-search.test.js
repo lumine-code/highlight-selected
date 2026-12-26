@@ -161,6 +161,6 @@ describe("bounded snapshot occurrence highlighting", () => {
     manager.disable();
     await pending;
     assert.deepEqual(manager.getMarkersForEditor(editor), []);
-    assert.ok(manager.resultCount === 0);
+    assert.equal(manager.resultCount, 0);
   });
 });

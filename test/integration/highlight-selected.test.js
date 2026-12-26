@@ -40,7 +40,7 @@ describe("highlight-selected", () => {
   });
 
   describe("activation", () => {
-    it("activates and registers its commands", async () => {
+    it("activates and registers its commands", () => {
       assert.equal(lumine.packages.isPackageActive("highlight-selected"), true);
       const commands = lumine.commands
         .findCommands({ target: editorElement })
@@ -50,7 +50,7 @@ describe("highlight-selected", () => {
       assert.ok(commands.includes("highlight-selected:go-to-previous"));
     });
 
-    it("keeps occurrence navigation local while the highlighting switch remains global", async () => {
+    it("keeps occurrence navigation local while the highlighting switch remains global", () => {
       assert.equal(
         lumine.commands.canDispatch(workspaceElement, "highlight-selected:toggle"),
         true,
@@ -68,7 +68,7 @@ describe("highlight-selected", () => {
       mini.destroy();
     });
 
-    it("creates a marker layer with a highlight-selected decoration per editor", async () => {
+    it("creates a marker layer with a highlight-selected decoration per editor", () => {
       const layers = selectionManager.editorToMarkerLayerMap[editor.id];
       assert.notEqual(layers, undefined);
       assert.notEqual(layers.markerLayer, undefined);
@@ -114,7 +114,7 @@ describe("highlight-selected", () => {
       assert.equal(getMarkers().length, 0);
     });
 
-    it("rejects multiline selections before reading their text", async (t) => {
+    it("rejects multiline selections before reading their text", (t) => {
       editor.setText("selected line\n".repeat(10000));
       editor.selectAll();
       const read = t.mock.method(editor.getLastSelection(), "getText", () => {
@@ -131,7 +131,7 @@ describe("highlight-selected", () => {
       }
     });
 
-    it("bounds automatic single-line patterns before reading their text", async (t) => {
+    it("bounds automatic single-line patterns before reading their text", (t) => {
       editor.setText("x".repeat(5000));
       editor.selectAll();
       const read = t.mock.method(editor.getLastSelection(), "getText", () => {
@@ -237,13 +237,13 @@ describe("highlight-selected", () => {
       assert.equal(getMarkers().length, 2);
     });
 
-    it("go-to-next selects the next occurrence", async () => {
+    it("go-to-next selects the next occurrence", () => {
       lumine.commands.dispatch(editorElement, "highlight-selected:go-to-next");
       assert.equal(editor.getSelectedBufferRange().start.row, 1);
       assert.equal(editor.getSelectedText(), "hello");
     });
 
-    it("go-to-previous wraps around to the last occurrence", async () => {
+    it("go-to-previous wraps around to the last occurrence", () => {
       lumine.commands.dispatch(editorElement, "highlight-selected:go-to-previous");
       assert.equal(editor.getSelectedBufferRange().start.row, 2);
       assert.equal(editor.getSelectedText(), "hello");

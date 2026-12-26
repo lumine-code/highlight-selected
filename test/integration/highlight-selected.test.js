@@ -1,14 +1,6 @@
-const { describe, beforeEach, afterEach, it } = require("node:test");
+const { describe, beforeEach, it } = require("node:test");
 const assert = require("node:assert/strict");
 describe("highlight-selected", () => {
-  let timers;
-  beforeEach((t) => {
-    timers = t.mock.timers;
-    timers.enable({ apis: ["setTimeout"] });
-  });
-
-  afterEach(() => timers.reset());
-
   // Processing fixtures use a real grammar; None deliberately disables this package.
   beforeEach(async () => {
     await lumine.packages.activatePackage("language-text");
@@ -22,7 +14,12 @@ describe("highlight-selected", () => {
   }
 
   async function flushDebounce() {
-    timers.tick(lumine.config.get("highlight-selected.timeout") + 10);
+    await globalThis.conditionPromise(
+      () => selectionManager.selectionTimeout === null,
+      "the selection debounce to settle",
+      5000,
+      5,
+    );
     await selectionManager.searchModel.pending;
   }
 

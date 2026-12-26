@@ -1,3 +1,5 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 describe("Highlight Selected command availability", () => {
   // Processing fixtures use a real grammar; None deliberately disables this package.
   beforeEach(async () => {
@@ -6,7 +8,7 @@ describe("Highlight Selected command availability", () => {
 
   let editor, fragment;
   beforeEach(async () => {
-    jasmine.attachToDOM(lumine.workspace.getElement());
+    globalThis.attachToDOM(lumine.workspace.getElement());
     await lumine.packages.activatePackage("highlight-selected");
     editor = await lumine.workspace.open();
   });
@@ -19,9 +21,13 @@ describe("Highlight Selected command availability", () => {
   it("requires an existing controller without creating one for an arbitrary editor", () => {
     fragment = lumine.workspace.buildTextEditor();
     lumine.workspace.getElement().appendChild(fragment.element);
-    expect(lumine.commands.canDispatch(fragment.element, "highlight-selected:go-to-next")).toBe(
+    assert.equal(
+      lumine.commands.canDispatch(fragment.element, "highlight-selected:go-to-next"),
       false,
     );
-    expect(lumine.commands.canDispatch(editor.element, "highlight-selected:go-to-next")).toBe(true);
+    assert.equal(
+      lumine.commands.canDispatch(editor.element, "highlight-selected:go-to-next"),
+      true,
+    );
   });
 });

@@ -1,3 +1,5 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 const { CompositeDisposable } = require("lumine");
 
 describe("Highlight editor layer lifetime", () => {
@@ -9,7 +11,6 @@ describe("Highlight editor layer lifetime", () => {
   let editor, main, manager, service, disposables;
 
   beforeEach(async () => {
-    jasmine.useRealClock();
     disposables = new CompositeDisposable();
     editor = await lumine.workspace.open();
     editor.setText("word word word");
@@ -17,12 +18,12 @@ describe("Highlight editor layer lifetime", () => {
       [0, 0],
       [0, 4],
     ]);
-    jasmine.attachToDOM(lumine.workspace.getElement());
+    globalThis.attachToDOM(lumine.workspace.getElement());
     main = (await lumine.packages.activatePackage("highlight-selected")).mainModule;
     manager = main.selectionManager;
     service = main.provideHighlightSelected();
     await manager.searchModel.handleSelection();
-    expect(service.getMarkersForEditor(editor).length).toBe(2);
+    assert.equal(service.getMarkersForEditor(editor).length, 2);
   });
 
   afterEach(async () => {
@@ -39,16 +40,16 @@ describe("Highlight editor layer lifetime", () => {
     preventClose();
     const pane = lumine.workspace.paneForItem(editor);
     const closed = await pane.destroyItem(editor, true);
-    expect(closed).toBe(false);
-    expect(editor.isDestroyed()).toBe(false);
-    expect(pane.getItems()).toContain(editor);
-    expect(service.getMarkersForEditor(editor).length).toBe(2);
+    assert.equal(closed, false);
+    assert.equal(editor.isDestroyed(), false);
+    assert.ok(pane.getItems().includes(editor));
+    assert.equal(service.getMarkersForEditor(editor).length, 2);
     editor.setSelectedBufferRange([
       [0, 5],
       [0, 9],
     ]);
     await manager.searchModel.handleSelection();
-    expect(service.getMarkersForEditor(editor).length).toBe(2);
+    assert.equal(service.getMarkersForEditor(editor).length, 2);
   });
 
   it("keeps the current markers while an actual close listener is pending", async () => {
@@ -69,78 +70,79 @@ describe("Highlight editor layer lifetime", () => {
     const pane = lumine.workspace.paneForItem(editor);
     const closing = pane.destroyItem(editor, true);
     await started;
-    expect(editor.isDestroyed()).toBe(false);
-    expect(service.getMarkersForEditor(editor).length).toBe(2);
+    assert.equal(editor.isDestroyed(), false);
+    assert.equal(service.getMarkersForEditor(editor).length, 2);
     release();
-    expect(await closing).toBe(false);
-    expect(service.getMarkersForEditor(editor).length).toBe(2);
+    assert.equal(await closing, false);
+    assert.equal(service.getMarkersForEditor(editor).length, 2);
   });
 
   it("forgets and destroys the owned layers after an actual pane close succeeds", async () => {
     const layers = manager.editorToMarkerLayerMap[editor.id];
     const pane = lumine.workspace.paneForItem(editor);
-    expect(await pane.destroyItem(editor, true)).toBe(true);
-    expect(editor.isDestroyed()).toBe(true);
-    expect(layers.markerLayer.isDestroyed()).toBe(true);
-    expect(layers.decoration.isDestroyed()).toBe(true);
-    expect(manager.editorToMarkerLayerMap[editor.id]).toBeUndefined();
-    expect(service.getMarkersForEditor(editor)).toEqual([]);
+    assert.equal(await pane.destroyItem(editor, true), true);
+    assert.equal(editor.isDestroyed(), true);
+    assert.equal(layers.markerLayer.isDestroyed(), true);
+    assert.equal(layers.decoration.isDestroyed(), true);
+    assert.equal(manager.editorToMarkerLayerMap[editor.id], undefined);
+    assert.deepEqual(service.getMarkersForEditor(editor), []);
   });
 
   it("forgets the record when a live editor is destroyed directly", () => {
     const layers = manager.editorToMarkerLayerMap[editor.id];
     editor.destroy();
-    expect(layers.markerLayer.isDestroyed()).toBe(true);
-    expect(layers.decoration.isDestroyed()).toBe(true);
-    expect(manager.editorToMarkerLayerMap[editor.id]).toBeUndefined();
-    expect(service.getMarkersForEditor(editor)).toEqual([]);
+    assert.equal(layers.markerLayer.isDestroyed(), true);
+    assert.equal(layers.decoration.isDestroyed(), true);
+    assert.equal(manager.editorToMarkerLayerMap[editor.id], undefined);
+    assert.deepEqual(service.getMarkersForEditor(editor), []);
   });
 
   it("creates fresh layers for the current package generation after deactivation", async () => {
     const previousService = service;
     const previousLayers = manager.editorToMarkerLayerMap[editor.id];
     await lumine.packages.deactivatePackage("highlight-selected");
-    expect(previousLayers.markerLayer.isDestroyed()).toBe(true);
-    expect(previousService.getMarkersForEditor(editor)).toEqual([]);
+    assert.equal(previousLayers.markerLayer.isDestroyed(), true);
+    assert.deepEqual(previousService.getMarkersForEditor(editor), []);
     main = (await lumine.packages.activatePackage("highlight-selected")).mainModule;
     manager = main.selectionManager;
     service = main.provideHighlightSelected();
     await manager.searchModel.handleSelection();
-    expect(manager.editorToMarkerLayerMap[editor.id].markerLayer).not.toBe(
+    assert.notEqual(
+      manager.editorToMarkerLayerMap[editor.id].markerLayer,
       previousLayers.markerLayer,
     );
-    expect(service.getMarkersForEditor(editor).length).toBe(2);
+    assert.equal(service.getMarkersForEditor(editor).length, 2);
     editor.destroy();
-    expect(service.getMarkersForEditor(editor)).toEqual([]);
-    expect(manager.editorToMarkerLayerMap[editor.id]).toBeUndefined();
+    assert.deepEqual(service.getMarkersForEditor(editor), []);
+    assert.equal(manager.editorToMarkerLayerMap[editor.id], undefined);
   });
 
-  it("preserves the marker provider's live rows across a refused close and host reattachment", async () => {
+  it("preserves the marker provider's live rows across a refused close and host reattachment", async (t) => {
     const provider = main.provideMarkerLayer();
     const makeLayer = () => {
       const layer = {
         editor,
         cache: new Map(),
         disposables: new CompositeDisposable(),
-        update: jasmine.createSpy("update overview"),
+        update: t.mock.fn(),
       };
       disposables.add(layer.disposables);
       provider.initialize(layer);
       return layer;
     };
     const first = makeLayer();
-    expect(provider.getItems(first).length).toBe(2);
+    assert.equal(provider.getItems(first).length, 2);
     preventClose();
-    expect(await lumine.workspace.paneForItem(editor).destroyItem(editor, true)).toBe(false);
+    assert.equal(await lumine.workspace.paneForItem(editor).destroyItem(editor, true), false);
     first.disposables.dispose();
     const second = makeLayer();
-    expect(provider.getItems(second).length).toBe(2);
+    assert.equal(provider.getItems(second).length, 2);
     editor.setSelectedBufferRange([
       [0, 5],
       [0, 9],
     ]);
     await manager.searchModel.handleSelection();
-    expect(second.update).toHaveBeenCalled();
-    expect(provider.getItems(second).length).toBe(2);
+    assert.ok(second.update.mock.callCount() > 0);
+    assert.equal(provider.getItems(second).length, 2);
   });
 });

@@ -1,7 +1,9 @@
-beforeEach(() => {
+const { beforeEach, describe, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
+beforeEach((t) => {
   for (const method of ["openExternal", "openPath", "showItemInFolder", "openApplication"])
-    spyOn(lumine.shell, method).and.resolveTo();
-  spyOn(lumine.application, "openWindow").and.resolveTo();
+    t.mock.method(lumine.shell, method, async () => {});
+  t.mock.method(lumine.application, "openWindow", async () => {});
 });
 
 describe("Highlight occurrence command editor targets", () => {
@@ -12,8 +14,7 @@ describe("Highlight occurrence command editor targets", () => {
 
   let editor, background, main;
   beforeEach(async () => {
-    jasmine.useRealClock();
-    jasmine.attachToDOM(lumine.workspace.getElement());
+    globalThis.attachToDOM(lumine.workspace.getElement());
     if (lumine.packages.isPackageLoaded("highlight-selected"))
       await lumine.packages.unloadPackage("highlight-selected");
     lumine.config.set("highlight-selected.timeout", 0);
@@ -37,7 +38,7 @@ describe("Highlight occurrence command editor targets", () => {
     await conditionPromise(
       () => main.provideHighlightSelected().getMarkersForEditor(background).length === 3,
     );
-    expect(lumine.workspace.getActiveTextEditor()).toBe(editor);
+    assert.equal(lumine.workspace.getActiveTextEditor(), editor);
   });
 
   afterEach(async () => {
@@ -51,11 +52,11 @@ describe("Highlight occurrence command editor targets", () => {
 
   it("moves to the next occurrence in the editor that dispatched the command", async () => {
     await lumine.commands.dispatch(background.getElement(), "highlight-selected:go-to-next");
-    expect(background.getSelectedBufferRange().serialize()).toEqual([
+    assert.deepEqual(background.getSelectedBufferRange().serialize(), [
       [2, 0],
       [2, 3],
     ]);
-    expect(editor.getSelectedBufferRange().serialize()).toEqual([
+    assert.deepEqual(editor.getSelectedBufferRange().serialize(), [
       [0, 3],
       [0, 6],
     ]);
@@ -63,11 +64,11 @@ describe("Highlight occurrence command editor targets", () => {
 
   it("moves to the previous occurrence in the editor that dispatched the command", async () => {
     await lumine.commands.dispatch(background.getElement(), "highlight-selected:go-to-previous");
-    expect(background.getSelectedBufferRange().serialize()).toEqual([
+    assert.deepEqual(background.getSelectedBufferRange().serialize(), [
       [0, 0],
       [0, 3],
     ]);
-    expect(editor.getSelectedBufferRange().serialize()).toEqual([
+    assert.deepEqual(editor.getSelectedBufferRange().serialize(), [
       [0, 3],
       [0, 6],
     ]);
@@ -75,11 +76,11 @@ describe("Highlight occurrence command editor targets", () => {
 
   it("uses saved editor focus and its UTF-16 marker positions for menu dispatch", async () => {
     await lumine.commands.dispatch(editor.getElement(), "highlight-selected:go-to-next");
-    expect(editor.getSelectedBufferRange().serialize()).toEqual([
+    assert.deepEqual(editor.getSelectedBufferRange().serialize(), [
       [0, 7],
       [0, 10],
     ]);
-    expect(background.getSelectedBufferRange().serialize()).toEqual([
+    assert.deepEqual(background.getSelectedBufferRange().serialize(), [
       [1, 0],
       [1, 3],
     ]);

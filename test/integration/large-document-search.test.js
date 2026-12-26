@@ -1,7 +1,8 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 describe("bounded snapshot occurrence highlighting", () => {
   let editor, otherEditor, manager;
   beforeEach(async () => {
-    jasmine.useRealClock();
     await lumine.packages.activatePackage("language-text");
     lumine.config.set("highlight-selected.timeout", 60000);
     editor = await lumine.workspace.open();
@@ -20,13 +21,13 @@ describe("bounded snapshot occurrence highlighting", () => {
       [0, 4],
     ]);
 
-  it("retires a queued debounce before an explicitly awaited search starts", async () => {
+  it("retires a queued debounce before an explicitly awaited search starts", async (t) => {
     lumine.config.set("highlight-selected.timeout", 0);
     editor.setText("word word");
     select();
     const buffer = editor.getBuffer();
     const createSearch = buffer.createSearch.bind(buffer);
-    const searched = spyOn(buffer, "createSearch").and.callFake((...args) => {
+    const searched = t.mock.method(buffer, "createSearch", (...args) => {
       const search = createSearch(...args);
       const matches = search.matches.bind(search);
       search.matches = async function* () {
@@ -36,21 +37,26 @@ describe("bounded snapshot occurrence highlighting", () => {
       return search;
     });
     await manager.searchModel.handleSelection();
-    expect(searched).toHaveBeenCalledTimes(1);
-    expect(manager.getMarkersForEditor(editor).length).toBe(1);
+    assert.equal(searched.mock.callCount(), 1);
+    assert.equal(manager.getMarkersForEditor(editor).length, 1);
   });
 
-  it("finds a far occurrence in a giant row without legacy scan or whole-text access", async () => {
+  it("finds a far occurrence in a giant row without legacy scan or whole-text access", async (t) => {
     editor.setText("word " + "x".repeat(1024 * 1024) + " word");
     select();
-    const scan = spyOn(editor, "scan").and.throwError("legacy scan");
-    const read = spyOn(editor.getBuffer(), "getText").and.throwError("whole string");
+    const scan = t.mock.method(editor, "scan", () => {
+      throw new Error("legacy scan");
+    });
+    const read = t.mock.method(editor.getBuffer(), "getText", () => {
+      throw new Error("whole string");
+    });
     await manager.searchModel.handleSelection();
-    expect(
+    assert.deepEqual(
       manager.getMarkersForEditor(editor).map((marker) => marker.getBufferRange().start.column),
-    ).toEqual([1024 * 1024 + 6]);
-    expect(scan).not.toHaveBeenCalled();
-    expect(read).not.toHaveBeenCalled();
+      [1024 * 1024 + 6],
+    );
+    assert.equal(scan.mock.callCount(), 0);
+    assert.equal(read.mock.callCount(), 0);
   });
 
   it("stops dense searches at a finite marker budget even for the legacy zero setting", async () => {
@@ -58,36 +64,36 @@ describe("bounded snapshot occurrence highlighting", () => {
     editor.setText("word ".repeat(15000));
     select();
     await manager.searchModel.handleSelection();
-    expect(manager.getMarkersForEditor(editor).length).toBe(10000);
-    expect(manager.resultCount).toBe(10000);
+    assert.equal(manager.getMarkersForEditor(editor).length, 10000);
+    assert.equal(manager.resultCount, 10000);
   });
 
-  it("aborts no-match work immediately when selection changes before debounce", async () => {
+  it("aborts no-match work immediately when selection changes before debounce", async (t) => {
     editor.setText("word " + "x".repeat(8 * 1024 * 1024));
     select();
-    const added = jasmine.createSpy("added");
+    const added = t.mock.fn();
     manager.onDidFinishAddingMarkers(added);
     const pending = manager.searchModel.handleSelection();
     const signal = manager.searchModel.request.controller.signal;
     editor.setCursorBufferPosition([0, 0]);
-    expect(signal.aborted).toBeTrue();
+    assert.equal(signal.aborted, true);
     await pending;
-    expect(added).not.toHaveBeenCalled();
-    expect(manager.getMarkersForEditor(editor)).toEqual([]);
+    assert.equal(added.mock.callCount(), 0);
+    assert.deepEqual(manager.getMarkersForEditor(editor), []);
   });
 
-  it("keeps a visible search pending through an edit in a hidden tab", async () => {
+  it("keeps a visible search pending through an edit in a hidden tab", async (t) => {
     otherEditor = await lumine.workspace.open(undefined, {
       activateItem: false,
       activatePane: false,
     });
-    expect(lumine.workspace.getActiveTextEditor()).toBe(editor);
+    assert.equal(lumine.workspace.getActiveTextEditor(), editor);
     editor.setText("word word");
     select();
     const buffer = editor.getBuffer();
     const createSearch = buffer.createSearch.bind(buffer);
     const { promise, resolve } = Promise.withResolvers();
-    spyOn(buffer, "createSearch").and.callFake((...args) => {
+    t.mock.method(buffer, "createSearch", (...args) => {
       const search = createSearch(...args);
       const matches = search.matches.bind(search);
       search.matches = async function* () {
@@ -100,16 +106,16 @@ describe("bounded snapshot occurrence highlighting", () => {
     const signal = manager.searchModel.request.controller.signal;
     try {
       otherEditor.setText("unrelated text");
-      expect(signal.aborted).toBeFalse();
+      assert.equal(signal.aborted, false);
     } finally {
       resolve();
       await pending;
     }
-    expect(manager.getMarkersForEditor(editor).length).toBe(1);
-    expect(manager.getMarkersForEditor(otherEditor)).toEqual([]);
+    assert.equal(manager.getMarkersForEditor(editor).length, 1);
+    assert.deepEqual(manager.getMarkersForEditor(otherEditor), []);
   });
 
-  it("retires old highlights immediately when the active editor changes", async () => {
+  it("retires old highlights immediately when the active editor changes", async (t) => {
     otherEditor = await lumine.workspace.open(undefined, {
       activateItem: false,
       activatePane: false,
@@ -117,34 +123,34 @@ describe("bounded snapshot occurrence highlighting", () => {
     editor.setText("word word");
     select();
     await manager.searchModel.handleSelection();
-    expect(manager.getMarkersForEditor(editor).length).toBe(1);
-    const cleared = jasmine.createSpy("markers cleared");
+    assert.equal(manager.getMarkersForEditor(editor).length, 1);
+    const cleared = t.mock.fn();
     manager.onDidRemoveAllMarkers(cleared);
 
     lumine.workspace.paneForItem(otherEditor).activateItem(otherEditor);
 
-    expect(manager.getMarkersForEditor(editor)).toEqual([]);
-    expect(cleared).toHaveBeenCalledTimes(1);
+    assert.deepEqual(manager.getMarkersForEditor(editor), []);
+    assert.equal(cleared.mock.callCount(), 1);
   });
 
-  it("invalidates a shared buffer once while keeping markers in both visible views", async () => {
+  it("invalidates a shared buffer once while keeping markers in both visible views", async (t) => {
     editor.setText("word word");
     select();
     otherEditor = editor.copy();
     const pane = lumine.workspace.paneForItem(editor);
     pane.splitRight({ items: [otherEditor], activate: false });
-    expect(otherEditor.getBuffer()).toBe(editor.getBuffer());
-    expect(lumine.workspace.getActiveTextEditor()).toBe(editor);
+    assert.equal(otherEditor.getBuffer(), editor.getBuffer());
+    assert.equal(lumine.workspace.getActiveTextEditor(), editor);
     await manager.searchModel.handleSelection();
-    expect(manager.getMarkersForEditor(editor).length).toBe(1);
-    expect(manager.getMarkersForEditor(otherEditor).length).toBe(2);
-    const clear = spyOn(manager, "removeAllMarkers").and.callThrough();
+    assert.equal(manager.getMarkersForEditor(editor).length, 1);
+    assert.equal(manager.getMarkersForEditor(otherEditor).length, 2);
+    const clear = t.mock.method(manager, "removeAllMarkers");
 
     editor.getBuffer().insert([0, 9], " word");
 
-    expect(clear).toHaveBeenCalledTimes(1);
-    expect(manager.getMarkersForEditor(editor)).toEqual([]);
-    expect(manager.getMarkersForEditor(otherEditor)).toEqual([]);
+    assert.equal(clear.mock.callCount(), 1);
+    assert.deepEqual(manager.getMarkersForEditor(editor), []);
+    assert.deepEqual(manager.getMarkersForEditor(otherEditor), []);
   });
 
   it("never restores markers from an obsolete revision or after disable", async () => {
@@ -154,7 +160,7 @@ describe("bounded snapshot occurrence highlighting", () => {
     editor.getBuffer().setText("unrelated");
     manager.disable();
     await pending;
-    expect(manager.getMarkersForEditor(editor)).toEqual([]);
-    expect(manager.resultCount).toBe(0);
+    assert.deepEqual(manager.getMarkersForEditor(editor), []);
+    assert.ok(manager.resultCount === 0);
   });
 });

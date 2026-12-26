@@ -1,5 +1,7 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 const path = require("node:path");
-const packageRoot = path.join(__dirname, "..");
+const packageRoot = path.join(__dirname, "../..");
 
 describe("highlight-selected menu commands in captured presentation contexts", () => {
   // Processing fixtures use a real grammar; None deliberately disables this package.
@@ -9,18 +11,18 @@ describe("highlight-selected menu commands in captured presentation contexts", (
 
   let main, first, second, firstPane, notebook, captured;
 
-  beforeEach(async () => {
-    jasmine.useRealClock();
+  beforeEach(async (t) => {
     for (const method of ["openExternal", "openPath", "showItemInFolder", "openApplication"])
-      if (!jasmine.isSpy(lumine.shell[method])) spyOn(lumine.shell, method).and.resolveTo();
-    if (!jasmine.isSpy(lumine.application.openWindow))
-      spyOn(lumine.application, "openWindow").and.resolveTo();
-    jasmine.attachToDOM(lumine.workspace.getElement());
+      if (!(typeof lumine.shell[method]?.mock?.callCount === "function"))
+        t.mock.method(lumine.shell, method, async () => {});
+    if (!(typeof lumine.application.openWindow?.mock?.callCount === "function"))
+      t.mock.method(lumine.application, "openWindow", async () => {});
+    globalThis.attachToDOM(lumine.workspace.getElement());
     first = await lumine.workspace.open();
     firstPane = lumine.workspace.paneForItem(first);
     second = lumine.workspace.buildTextEditor();
     main = (await lumine.packages.activatePackage(packageRoot)).mainModule;
-    captured = spyOn(main.selectionManager, "goToNext").and.stub();
+    captured = t.mock.method(main.selectionManager, "goToNext", () => {});
   });
 
   afterEach(async () => {
@@ -39,12 +41,12 @@ describe("highlight-selected menu commands in captured presentation contexts", (
     firstPane.activateItem(first);
     const button = extra.getDocument().createElement("button");
     extra.getElement().appendChild(button);
-    expect(lumine.workspace.getActiveTextEditor()).toBe(first);
+    assert.equal(lumine.workspace.getActiveTextEditor(), first);
 
     await lumine.commands.dispatch(button, "highlight-selected:go-to-next");
 
-    expect(lumine.commands.canDispatch(button, "highlight-selected:go-to-next")).toBe(false);
-    expect(captured).not.toHaveBeenCalled();
+    assert.equal(lumine.commands.canDispatch(button, "highlight-selected:go-to-next"), false);
+    assert.equal(captured.mock.callCount(), 0);
   });
 
   it("does not redirect a notebook control to its active cell editor", async () => {
@@ -61,14 +63,14 @@ describe("highlight-selected menu commands in captured presentation contexts", (
     firstPane.activate();
     firstPane.activateItem(first);
     const context = lumine.workspace.resolveCommandContext(button);
-    expect(context.editor).toBeUndefined();
-    expect(context.embeddedEditor).toBe(second);
-    expect(lumine.workspace.getActiveTextEditor()).toBe(first);
+    assert.equal(context.editor, undefined);
+    assert.equal(context.embeddedEditor, second);
+    assert.equal(lumine.workspace.getActiveTextEditor(), first);
 
     await lumine.commands.dispatch(button, "highlight-selected:go-to-next");
 
-    expect(lumine.commands.canDispatch(button, "highlight-selected:go-to-next")).toBe(false);
-    expect(captured).not.toHaveBeenCalled();
+    assert.equal(lumine.commands.canDispatch(button, "highlight-selected:go-to-next"), false);
+    assert.equal(captured.mock.callCount(), 0);
   });
 
   it("does not select a shared main editor when the invoking presentation has no document", async () => {
@@ -77,10 +79,10 @@ describe("highlight-selected menu commands in captured presentation contexts", (
     firstPane.activateItem(first);
     const button = extra.getDocument().createElement("button");
     extra.getElement().appendChild(button);
-    expect(lumine.workspace.getActiveTextEditor()).toBe(first);
+    assert.equal(lumine.workspace.getActiveTextEditor(), first);
 
     await lumine.commands.dispatch(button, "highlight-selected:go-to-next");
 
-    expect(captured).not.toHaveBeenCalled();
+    assert.equal(captured.mock.callCount(), 0);
   });
 });

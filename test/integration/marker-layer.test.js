@@ -1,3 +1,5 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 const { CompositeDisposable, Emitter } = require("lumine");
 
 describe("highlight-selected marker layer", () => {
@@ -10,7 +12,7 @@ describe("highlight-selected marker layer", () => {
 
   // Minimal stand-in for the layer object a marker host passes to `initialize`
   // and `getItems` (see lib/layer.js in the marker package).
-  function makeLayer(targetEditor) {
+  function makeLayer(t, targetEditor) {
     const fake = {
       editor: targetEditor,
       props: provider,
@@ -18,7 +20,7 @@ describe("highlight-selected marker layer", () => {
       items: [],
       disposables: new CompositeDisposable(),
     };
-    fake.update = jasmine.createSpy("update").and.callFake(() => {
+    fake.update = t.mock.fn(() => {
       const items = provider.getItems(fake);
       if (items) {
         fake.items = items;
@@ -47,8 +49,8 @@ describe("highlight-selected marker layer", () => {
     };
   }
 
-  beforeEach(async () => {
-    jasmine.attachToDOM(lumine.views.getView(lumine.workspace));
+  beforeEach(async (t) => {
+    globalThis.attachToDOM(lumine.views.getView(lumine.workspace));
     const pack = await lumine.packages.activatePackage("highlight-selected");
     mainModule = pack.mainModule;
     markerLayer = mainModule.markerLayer;
@@ -59,7 +61,7 @@ describe("highlight-selected marker layer", () => {
     editor = await lumine.workspace.open();
     editor.setText(Array(50).fill("hello world").join("\n"));
     layers = [];
-    layer = makeLayer(editor);
+    layer = makeLayer(t, editor);
     service = makeFakeService();
     consumerDisposable = markerLayer.connect(service);
   });
@@ -81,14 +83,14 @@ describe("highlight-selected marker layer", () => {
   }
 
   it("activates and provides a marker layer descriptor", () => {
-    expect(lumine.packages.isPackageActive("highlight-selected")).toBe(true);
-    expect(provider.name).toBe("highlight");
-    expect(typeof provider.description).toBe("string");
-    expect(provider.merge).toBe(true);
-    expect(provider.enabled).toBe("highlight-selected.marker.enabled");
-    expect(provider.threshold).toBe("highlight-selected.marker.threshold");
-    expect(typeof provider.initialize).toBe("function");
-    expect(typeof provider.getItems).toBe("function");
+    assert.equal(lumine.packages.isPackageActive("highlight-selected"), true);
+    assert.equal(provider.name, "highlight");
+    assert.equal(typeof provider.description, "string");
+    assert.equal(provider.merge, true);
+    assert.equal(provider.enabled, "highlight-selected.marker.enabled");
+    assert.equal(provider.threshold, "highlight-selected.marker.threshold");
+    assert.equal(typeof provider.initialize, "function");
+    assert.equal(typeof provider.getItems, "function");
   });
 
   it("pushes highlight markers to the layer when markers finish adding", () => {
@@ -103,8 +105,8 @@ describe("highlight-selected marker layer", () => {
       ],
     );
     service.emitter.emit("did-finish-adding-markers");
-    expect(layer.update).toHaveBeenCalled();
-    expect(layer.items).toEqual([
+    assert.ok(layer.update.mock.callCount() > 0);
+    assert.deepEqual(layer.items, [
       { row: 2, end: 2 },
       { row: 10, end: 11 },
     ]);
@@ -123,15 +125,15 @@ describe("highlight-selected marker layer", () => {
       ],
     );
     service.emitter.emit("did-finish-adding-markers");
-    expect(layer.items).toEqual([
+    assert.deepEqual(layer.items, [
       { row: 20, end: 20 },
       { row: 3, end: 3 },
     ]);
   });
 
-  it("defers a clear/add burst to one read of the current markers at the host poll", () => {
-    const getMarkers = spyOn(service, "getMarkersForEditor").and.callThrough();
-    layer.update.and.stub();
+  it("defers a clear/add burst to one read of the current markers at the host poll", (t) => {
+    const getMarkers = t.mock.method(service, "getMarkersForEditor");
+    layer.update.mock.mockImplementation(() => {});
     const initial = markRanges([
       [2, 0],
       [2, 5],
@@ -140,16 +142,16 @@ describe("highlight-selected marker layer", () => {
     initial.clear();
     service.emitter.emit("did-remove-all-markers");
     service.emitter.emit("did-finish-adding-markers");
-    expect(layer.update.calls.count()).toBeGreaterThan(0);
-    expect(getMarkers).not.toHaveBeenCalled();
+    assert.ok(layer.update.mock.callCount() > 0);
+    assert.equal(getMarkers.mock.callCount(), 0);
 
     // The producer can finish replacing its layer before the next frame polls.
     markRanges([
       [12, 0],
       [13, 5],
     ]);
-    expect(provider.getItems(layer)).toEqual([{ row: 12, end: 13 }]);
-    expect(getMarkers).toHaveBeenCalledTimes(1);
+    assert.deepEqual(provider.getItems(layer), [{ row: 12, end: 13 }]);
+    assert.equal(getMarkers.mock.callCount(), 1);
   });
 
   it("clears the layer when all markers are removed", () => {
@@ -158,16 +160,16 @@ describe("highlight-selected marker layer", () => {
       [2, 5],
     ]);
     service.emitter.emit("did-finish-adding-markers");
-    expect(layer.items.length).toBe(1);
+    assert.equal(layer.items.length, 1);
 
     editorMarkerLayer.clear();
     service.emitter.emit("did-remove-all-markers");
-    expect(layer.items).toEqual([]);
+    assert.deepEqual(layer.items, []);
   });
 
   it("forgets the editor when its layer detaches", () => {
     layer.disposables.dispose();
-    layer.update.calls.reset();
+    layer.update.mock.resetCalls();
 
     markRanges([
       [7, 0],
@@ -175,20 +177,20 @@ describe("highlight-selected marker layer", () => {
     ]);
     service.emitter.emit("did-finish-adding-markers");
 
-    expect(layer.update).not.toHaveBeenCalled();
-    expect(markerLayer.layers.size).toBe(0);
+    assert.equal(layer.update.mock.callCount(), 0);
+    assert.ok(markerLayer.layers.size === 0);
   });
 
-  it("reads existing highlights when a new layer attaches without a change event", () => {
+  it("reads existing highlights when a new layer attaches without a change event", (t) => {
     markRanges([
       [7, 0],
       [7, 5],
     ]);
     layer.disposables.dispose();
 
-    const attached = makeLayer(editor);
-    expect(attached.update).toHaveBeenCalled();
-    expect(attached.items).toEqual([{ row: 7, end: 7 }]);
+    const attached = makeLayer(t, editor);
+    assert.ok(attached.update.mock.callCount() > 0);
+    assert.deepEqual(attached.items, [{ row: 7, end: 7 }]);
   });
 
   it("reads current highlights when reconnecting without a change event", () => {
@@ -199,26 +201,26 @@ describe("highlight-selected marker layer", () => {
     ]);
     const replacement = makeFakeService();
     replacement.markerLayers.set(editor, highlights);
-    layer.update.calls.reset();
+    layer.update.mock.resetCalls();
 
     consumerDisposable = markerLayer.connect(replacement);
-    expect(layer.update).toHaveBeenCalledTimes(1);
-    expect(layer.items).toEqual([{ row: 12, end: 13 }]);
+    assert.equal(layer.update.mock.callCount(), 1);
+    assert.deepEqual(layer.items, [{ row: 12, end: 13 }]);
   });
 
   it("ignores events and disposal from an older connection to the same facade", () => {
     const previous = consumerDisposable;
     consumerDisposable = markerLayer.connect(service);
-    layer.update.calls.reset();
+    layer.update.mock.resetCalls();
 
     // Only the current connection may invalidate, even while both subscribe.
     service.emitter.emit("did-finish-adding-markers");
-    expect(layer.update).toHaveBeenCalledTimes(1);
+    assert.equal(layer.update.mock.callCount(), 1);
     previous.dispose();
-    expect(markerLayer.highlightService).toBe(service);
-    layer.update.calls.reset();
+    assert.equal(markerLayer.highlightService, service);
+    layer.update.mock.resetCalls();
     service.emitter.emit("did-remove-all-markers");
-    expect(layer.update).toHaveBeenCalledTimes(1);
+    assert.equal(layer.update.mock.callCount(), 1);
   });
 
   it("clears markers on disconnect and stops responding to the retired service", () => {
@@ -227,14 +229,14 @@ describe("highlight-selected marker layer", () => {
       [7, 5],
     ]);
     service.emitter.emit("did-finish-adding-markers");
-    expect(layer.items.length).toBe(1);
-    layer.update.calls.reset();
+    assert.equal(layer.items.length, 1);
+    layer.update.mock.resetCalls();
     consumerDisposable.dispose();
-    expect(layer.update).toHaveBeenCalledTimes(1);
-    expect(layer.items).toEqual([]);
-    layer.update.calls.reset();
+    assert.equal(layer.update.mock.callCount(), 1);
+    assert.deepEqual(layer.items, []);
+    layer.update.mock.resetCalls();
     service.emitter.emit("did-finish-adding-markers");
-    expect(layer.update).not.toHaveBeenCalled();
-    expect(markerLayer.highlightService).toBeNull();
+    assert.equal(layer.update.mock.callCount(), 0);
+    assert.equal(markerLayer.highlightService, null);
   });
 });
